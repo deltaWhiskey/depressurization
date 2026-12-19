@@ -126,6 +126,9 @@
 			let out = document.getElementById('output');
 			let error = document.getElementById('error');
 			let interval = 100; // output variables every this many seconds
+			let step = 1; // advance the simulation this many seconds at a time
+			let steps = 0; // number of steps simulated so far
+			let max_steps = 10000000; // give up after this many steps, so the page can never freeze
 			let buffer = ''; // buffer of HTML that has not yet been sent to div
 			let notes = new noteClass();
 
@@ -156,11 +159,12 @@
 			error.innerHTML = '';
 
 			// check user input
-			if (isNaN(volume)) {
-				error.innerHTML += "<p>Please enter a numeric volume</p>";
+			if (! (volume > 0)) {
+				error.innerHTML += "<p>Please enter a volume greater than zero</p>";
 			}
-			if (isNaN(area)) {
-				error.innerHTML += "<p>Please enter a numeric area</p>";
+			// With no hole, atmosphere never escapes, and the simulation would never end.
+			if (! (area_centimeters > 0)) {
+				error.innerHTML += "<p>Please enter a hole area greater than zero</p>";
 			}
 			if (isNaN(atmospheres)) {
 				error.innerHTML += "<p>Please enter a numeric starting pressure</p>";
@@ -201,16 +205,25 @@
 
 			// Normally, this outputs one line per 100 seconds.
 			// If decompression is especially fast, output more frequently.
+			// If it is especially slow (tiny hole or huge compartment), output less
+			// frequently and take bigger steps, so the table stays a readable length.
 			mass_loss = area * Math.sqrt( 2 * pressure * density );
-			if (mass / mass_loss < 10) {
+			let seconds_to_empty = mass / mass_loss; // if atmosphere kept escaping at the starting rate
+			if (seconds_to_empty < 10) {
 				interval = 1;
-			} else if (mass / mass_loss < 100) {
+			} else if (seconds_to_empty < 100) {
 				interval = 10;
+			} else if (seconds_to_empty >= 10000 && isFinite(seconds_to_empty)) {
+				// For example, if seconds_to_empty is 50,000, output every 1,000 seconds
+				// and step 10 seconds at a time.
+				interval = Math.pow( 10, Math.floor( Math.log10( seconds_to_empty ) ) - 1 );
+				step = interval / 100;
 			}
+			let steps_per_row = interval / step;
 
 			do {
 				// output current situation
-				if ( 0 == seconds % interval ) {
+				if ( 0 == steps % steps_per_row ) {
 					// maybe add a note
 					let pressure_kpa = (pressure.toFixed(2) / 1000);
 					let pressure_oxygen_kpa = pressure_kpa * oxygen;
@@ -228,13 +241,19 @@
 						+ "</tr>";
 				}
 
-				// calculate what changes in next second
-				seconds++; // advance time by 1 second
-				mass_loss = area * Math.sqrt( 2 * pressure * density );
-				mass = mass - mass_loss;
+				// calculate what changes in next step
+				steps++;
+				seconds += step; // advance time by 1 step
+				mass_loss = area * Math.sqrt( 2 * pressure * density ); // per second
+				mass = mass - mass_loss * step;
 				density = mass / volume;
 				pressure = density * Rg * temperature / molecular_weight;
-			} while ( ! notes.allNotesShown()) 
+			} while ( ! notes.allNotesShown() && steps < max_steps )
+
+			if ( ! notes.allNotesShown() ) {
+				error.innerHTML = "<p>The simulation did not finish. The hole may be too small for this compartment.</p>";
+				return;
+			}
 
 			out.innerHTML += buffer + '</table>';
 		}
