@@ -158,6 +158,7 @@
 			stroke-width: 1;
 		}
 		.chart-tip {
+			max-width: 16rem;
 			position: absolute;
 			top: 0;
 			padding: 0.4rem 0.6rem;
@@ -165,7 +166,6 @@
 			border: 1px solid var(--border);
 			border-radius: 4px;
 			font-size: 0.85em;
-			white-space: nowrap;
 			pointer-events: none;
 		}
 		.legend {
@@ -290,6 +290,7 @@
 		<h2>How It Works</h2>
 		<p>The calculator works out how much atmosphere is forced out of the hole each moment, then repeats that until the compartment is nearly empty. As pressure drops, atmosphere escapes more slowly.</p>
 		<p>This calculator is based on information available at <a href="https://www.spaceacademy.net.au/flight/emg/spcdp.htm">SpaceAcademy.net.au</a>.</p>
+		<p>As oxygen runs low, people stay awake for a while, but lose the ability to act to save themselves. Pilots call the time before that happens "time of useful consciousness." The times used here are averages for a person at rest, from the FAA's <a href="https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_61-107B.pdf">Advisory Circular 61-107B</a>. To estimate when people can no longer act, the calculator takes the moment each oxygen level is reached, adds the shortest time people last at that level, and reports the earliest result.</p>
 
 		<details>
 			<summary class="heading">Caveats</summary>
@@ -299,6 +300,7 @@
 				<li>Rate of depressurization would be affected by temperature. This calculator assumes the temperature remains around a human-comfortable 20 degrees Celsius (just under 70 degrees Fahrenheit).</li>
 				<li>This assumes the breach in the pressurized compartment appears without side effect. In a real accident, there may be other hazards like debris, a shock wave in the compartment's atmosphere, etc.</li>
 				<li>The force exerted on an object at the hole by wind is only true if the object perfectly fit the hole, and was exactly plugging the hole.</li>
+				<li>How long useful consciousness lasts varies from person to person. Physical activity and fatigue shorten it, and the FAA says a rapid loss of pressure can cut it in half.</li>
 				<li>The times this calculator gives are minimum times. It lets atmosphere rush out as fast as the pressure can push it, but a gas cannot escape faster than its own speed of sound. A real leak would be slower.</li>
 				<li>This assumes the hole is in a very thin surface. If the hole was actually a long tube then friction would slow depressurization. It would slow even more if the hole isn't straight, such as if the leak was along the threads of a loose screw.</li>
 			</ul>
@@ -345,7 +347,18 @@
 				// oxygen warnings
 				['oxygen', 16, 'Below oxygen partial pressure around 16 kPa, sustaining vigorous activity becomes difficult unless acclimated', false],
 				['oxygen', 7.6, 'Mountain climber death zone: if humans remain for minutes or hours at oxygen partial pressure below 7.6 kPa, humans become disoriented, lose consciousness, and eventually die', false],
-				['oxygen', 6.3, 'Below oxygen partial pressure 6.3 kPa, humans lose consciousness', false],
+
+				// How long useful consciousness lasts as oxygen runs low. The last number in
+				// each is the short end of that time, in seconds. These are the FAA's averages
+				// for 18,000 to 43,000 feet, matched to the oxygen partial pressure at each altitude.
+				['oxygen', 10.6, 'Below oxygen partial pressure 10.6 kPa, useful consciousness lasts about 20 to 30 minutes', false, 20 * 60],
+				['oxygen', 9, 'Below oxygen partial pressure 9 kPa, useful consciousness lasts about 10 minutes', false, 10 * 60],
+				['oxygen', 7.9, 'Below oxygen partial pressure 7.9 kPa, useful consciousness lasts about 3 to 5 minutes', false, 3 * 60],
+				['oxygen', 6.9, 'Below oxygen partial pressure 6.9 kPa, useful consciousness lasts about 2.5 to 3 minutes', false, 2.5 * 60],
+				['oxygen', 6.3, 'Below oxygen partial pressure 6.3 kPa, useful consciousness lasts about 1 to 2 minutes', false, 60],
+				['oxygen', 5, 'Below oxygen partial pressure 5 kPa, useful consciousness lasts about 30 seconds to 1 minute', false, 30],
+				['oxygen', 3.9, 'Below oxygen partial pressure 3.9 kPa, useful consciousness lasts about 15 to 20 seconds', false, 15],
+				['oxygen', 3.4, 'Below oxygen partial pressure 3.4 kPa, useful consciousness lasts about 9 to 12 seconds', false, 9],
 
 				// pressure warnings
 				['pressure', 32, 'Twentieth century space suits kept internal pressure between about 26 and 40 kPa. That is enough only because suits are filled with pure oxygen', false],
@@ -357,6 +370,7 @@
 			MAX = 1;
 			MESSAGE = 2;
 			USED = 3;
+			LASTS = 4; // only on the useful consciousness warnings
 
 			// Returns string of notes that apply when pressures drop below certain point.
 			// Will never output the same message twice per instance.
@@ -399,6 +413,7 @@
 						type: this.triggers[i][this.TYPE],
 						max: this.triggers[i][this.MAX],
 						message: this.triggers[i][this.MESSAGE],
+						lasts: this.triggers[i][this.LASTS] || 0, // seconds of useful consciousness, if this warning is about that
 						reached: false, // becomes true when pressure drops to this warning
 						seconds: 0,     // when it was reached
 						value: 0        // the pressure at that moment, in kPa
@@ -542,14 +557,16 @@
 				return;
 			}
 
+			const timeline = buildTimeline( milestones, samples );
+
 			// Keep the full table open if the visitor already opened it
 			const full_table = document.getElementById('full_table');
 			const full_table_open = full_table !== null && full_table.open;
 
 			out.innerHTML = '<h2>Depressurization Time</h2>'
 				+ describeHeadline( milestones )
-				+ describeChart( samples, milestones, out.clientWidth )
-				+ describeMilestones( milestones )
+				+ describeChart( samples, timeline, out.clientWidth )
+				+ describeTimeline( timeline )
 				+ '<details id="full_table">'
 				+ '<summary>Full table (' + rows + ' rows)</summary>'
 				+ '<div class="table-wrap">' + buffer + '</table></div>'
@@ -557,34 +574,106 @@
 			document.getElementById('full_table').open = full_table_open;
 		}
 
-		// Returns the answer, in one or two sentences.
-		function describeHeadline( milestones ) {
-			// These pick out two of the oxygen warnings in noteClass.
-			const hard_to_work = milestones.find( milestone => 'oxygen' == milestone.type && 16 == milestone.max );
-			const unconscious = milestones.find( milestone => 'oxygen' == milestone.type && 6.3 == milestone.max );
-
-			if ( 0 == unconscious.seconds ) {
-				return '<p class="headline">This atmosphere starts with too little oxygen for people to stay conscious.</p>';
+		/**
+		 * Estimates the earliest moment people can no longer act to save themselves.
+		 *
+		 * Each useful consciousness warning says how long people last below some
+		 * oxygen level. Take the moment each level is reached, add the time people
+		 * last there, and keep the earliest result.
+		 *
+		 * @param array milestones the moment each warning is reached
+		 * @return object the earliest moment in seconds, and the warning it came from
+		 */
+		function findLossOfUsefulConsciousness( milestones ) {
+			let loss = null;
+			for ( const milestone of milestones ) {
+				if ( milestone.lasts > 0 && ( null === loss || milestone.seconds + milestone.lasts < loss.seconds ) ) {
+					loss = { seconds: milestone.seconds + milestone.lasts, milestone: milestone };
+				}
 			}
 
-			let output = '<p class="headline">People in the compartment lose consciousness after about <b>'
-				+ prettyTime( unconscious.seconds ) + '</b>.';
-			if ( hard_to_work.seconds > 0 && hard_to_work.seconds < unconscious.seconds ) {
+			return loss;
+		}
+
+		// Returns the answer, in one or two sentences.
+		function describeHeadline( milestones ) {
+			// This picks out one of the oxygen warnings in noteClass.
+			const hard_to_work = milestones.find( milestone => 'oxygen' == milestone.type && 16 == milestone.max );
+			const loss = findLossOfUsefulConsciousness( milestones );
+
+			let output = '<p class="headline">';
+			if ( 0 == loss.milestone.seconds ) {
+				output += 'This atmosphere starts short of oxygen. ';
+			}
+			output += 'People in the compartment can no longer act to save themselves as early as <b>'
+				+ prettyTime( loss.seconds ) + '</b> after the hole appears.';
+			if ( hard_to_work.seconds > 0 && hard_to_work.seconds < loss.seconds ) {
 				output += ' Vigorous activity becomes difficult after about <b>' + prettyTime( hard_to_work.seconds ) + '</b>.';
 			}
 
 			return output + '</p>';
 		}
 
-		// Returns the warnings as a list, in the order they are reached.
-		function describeMilestones( milestones ) {
-			const in_order = milestones.slice().sort( ( a, b ) => a.seconds - b.seconds );
+		/**
+		 * Returns the moments worth pointing out, in the order they are reached:
+		 * the estimate from the headline, and each warning that is not about
+		 * useful consciousness. Those stay in the full table.
+		 *
+		 * @param array milestones the moment each warning is reached
+		 * @param array samples one point per table row
+		 * @return array
+		 */
+		function buildTimeline( milestones, samples ) {
+			const loss = findLossOfUsefulConsciousness( milestones );
+			const timeline = [];
 
+			for ( const milestone of milestones ) {
+				if ( 0 == milestone.lasts ) {
+					timeline.push( {
+						type: milestone.type,
+						seconds: milestone.seconds,
+						value: milestone.value,
+						message: milestone.message,
+						label: ( 'oxygen' == milestone.type ? 'oxygen' : 'atmosphere' ) + ' reaches ' + milestone.max + ' kPa'
+					} );
+				}
+			}
+
+			// Add the estimate from the headline, and say where it came from
+			timeline.push( {
+				type: 'oxygen',
+				seconds: loss.seconds,
+				value: oxygenAt( samples, loss.seconds ),
+				message: '<b>Earliest estimate for when people can no longer act to save themselves.</b> This is '
+					+ prettyTime( loss.milestone.lasts ) + ' after '
+					+ ( 0 == loss.milestone.seconds ? 'the start, when oxygen partial pressure was already below ' : 'oxygen partial pressure fell below ' )
+					+ loss.milestone.max + ' kPa. The full table has the time for each oxygen level',
+				label: 'people can no longer act to save themselves (earliest estimate)'
+			} );
+
+			return timeline.sort( ( a, b ) => a.seconds - b.seconds );
+		}
+
+		// Returns the oxygen pressure at a moment, worked out from the table rows on either side of it.
+		function oxygenAt( samples, seconds ) {
+			for ( let i = 1; i < samples.length; i++ ) {
+				if ( seconds <= samples[i].seconds ) {
+					const share = ( seconds - samples[i - 1].seconds ) / ( samples[i].seconds - samples[i - 1].seconds );
+					return samples[i - 1].oxygen + share * ( samples[i].oxygen - samples[i - 1].oxygen );
+				}
+			}
+
+			// After the last row
+			return samples[ samples.length - 1 ].oxygen;
+		}
+
+		// Returns the timeline as a list.
+		function describeTimeline( timeline ) {
 			let output = '<ul class="milestones">';
-			for ( const milestone of in_order ) {
+			for ( const moment of timeline ) {
 				output += '<li>'
-					+ '<b>' + ( 0 == milestone.seconds ? 'From the start' : prettyTime( milestone.seconds ) ) + '</b>'
-					+ '<span>' + milestone.message + '</span>'
+					+ '<b>' + ( 0 == moment.seconds ? 'From the start' : prettyTime( moment.seconds ) ) + '</b>'
+					+ '<span>' + moment.message + '</span>'
 					+ '</li>';
 			}
 
@@ -593,15 +682,15 @@
 
 		/**
 		 * Returns a picture of the leak: one line for the pressure of the whole
-		 * atmosphere, and one for the pressure of its oxygen. A dot marks the
-		 * moment each warning is reached.
+		 * atmosphere, and one for the pressure of its oxygen. A dot marks each
+		 * moment in the timeline.
 		 *
 		 * @param array samples one point per table row
-		 * @param array milestones the moment each warning is reached
+		 * @param array timeline the moments worth pointing out
 		 * @param number width how wide to draw, in pixels
 		 * @return string
 		 */
-		function describeChart( samples, milestones, width ) {
+		function describeChart( samples, timeline, width ) {
 			chart = null;
 			if ( samples.length < 2 ) {
 				// The atmosphere starts below every warning. There is no change to draw.
@@ -651,10 +740,10 @@
 					+ '<text class="series-label" x="' + ( x( near_start.seconds ) + 8 ) + '" y="' + ( y( near_start.oxygen ) - 8 ) + '">oxygen</text>';
 			}
 
-			// A dot at the moment each warning is reached
-			for ( const milestone of milestones ) {
-				output += '<circle class="dot ' + ( 'oxygen' == milestone.type ? 'oxygen' : 'air' ) + '" r="4" cx="'
-					+ x( milestone.seconds ).toFixed(1) + '" cy="' + y( milestone.value ).toFixed(1) + '"/>';
+			// A dot at each moment in the timeline
+			for ( const moment of timeline ) {
+				output += '<circle class="dot ' + ( 'oxygen' == moment.type ? 'oxygen' : 'air' ) + '" r="4" cx="'
+					+ x( Math.min( moment.seconds, last.seconds ) ).toFixed(1) + '" cy="' + y( moment.value ).toFixed(1) + '"/>';
 			}
 
 			// Shown while pointing at the chart
@@ -667,7 +756,7 @@
 				+ '</ul>'
 				+ '</div>';
 
-			chart = { samples: samples, milestones: milestones, left: left, right: right, width: width, x: x };
+			chart = { samples: samples, timeline: timeline, left: left, right: right, width: width, x: x };
 
 			return output;
 		}
@@ -689,12 +778,12 @@
 			const share = Math.min( 1, Math.max( 0, ( pointer_x - chart.left ) / ( chart.right - chart.left ) ) );
 			const sample = samples[ Math.round( share * ( samples.length - 1 ) ) ];
 
-			// List any warnings reached by this moment but not by the row before
+			// List anything in the timeline reached by this moment but not by the row before
 			const spacing = last.seconds / ( samples.length - 1 );
 			let warnings = '';
-			for ( const milestone of chart.milestones ) {
-				if ( milestone.seconds <= sample.seconds && milestone.seconds > sample.seconds - spacing ) {
-					warnings += '<br>' + ( 'oxygen' == milestone.type ? 'oxygen' : 'atmosphere' ) + ' reaches ' + milestone.max + ' kPa';
+			for ( const moment of chart.timeline ) {
+				if ( moment.seconds <= sample.seconds && moment.seconds > sample.seconds - spacing ) {
+					warnings += '<br>' + moment.label;
 				}
 			}
 
