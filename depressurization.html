@@ -139,7 +139,7 @@
 			let molecular_weight = .029; // molecular weight of gas (kg/mole)  - air=0.029
 			let temperature = 293;       // temp in kelvin (=20 Celcius)
 			let Rg = 8.314;              // Universal Gas Constant (J / mole-K)
-			let pressure;                // pressure in Pascal (Earth atmospheric = 101,300 Pa)
+			let pressure;                // pressure in Pascal (Earth atmospheric = 101,325 Pa)
 			let starting_pressure;       // keep record of initial pressure
 			let area = .0001;            // impact hole in square meters
 			let seconds = 0;             // seconds elapsed
@@ -177,7 +177,7 @@
 			}
 
 			// derive some values from input
-			pressure = 100000 * atmospheres;
+			pressure = 101325 * atmospheres;
 			starting_pressure = pressure;
 			area = area_centimeters / 10000;
 
@@ -236,7 +236,7 @@
 						+ "<td>" + density.toFixed(2) + "</td>"
 						+ "<td>" + pressure_kpa.toFixed(1) + " / " + (pressure / starting_pressure * 100).toFixed(0) + "%</td>"
 						+ "<td>" + pressure_oxygen_kpa.toFixed(1) + "</td>"
-						+ "<td>" + wind_force_at_hole.toFixed(2) + " kg/cm<br/>" + (wind_force_at_hole * area_centimeters).toFixed(2) + " kg total</td>"
+						+ "<td>" + wind_force_at_hole.toFixed(2) + " kg/cm^2<br/>" + (wind_force_at_hole * area_centimeters).toFixed(2) + " kg total</td>"
 						+ "<td>" + note + "</td>"
 						+ "</tr>";
 				}
