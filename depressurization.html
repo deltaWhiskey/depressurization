@@ -1,73 +1,343 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
 	<head>
-		<title>Depressurization calculator</title>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>Depressurization Calculator</title>
+		<meta name="description" content="If there was a hole in a space ship, how fast would atmosphere escape? A toy calculator for how long the air stays breathable.">
+		<meta property="og:type" content="website">
+		<meta property="og:title" content="Depressurization Calculator">
+		<meta property="og:description" content="If there was a hole in a space ship, how fast would atmosphere escape? A toy calculator for how long the air stays breathable.">
+		<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%A8%3C/text%3E%3C/svg%3E">
 		<style>
-		body {
-			font-family: sans-serif;
+		:root {
+			color-scheme: light dark;
+			--surface: #ffffff;
+			--text: #191919;
+			--text-secondary: #666666;
+			--border: #cccccc;
+			--grid: #e6e6e6;
+			--error: #a11b1b;
+			--link: #1757ac;
+			--air: #257de0;
+			--oxygen: #f47230;
 		}
-		button {
+		@media (prefers-color-scheme: dark) {
+			:root {
+				--surface: #191919;
+				--text: #efefef;
+				--text-secondary: #9c9c9c;
+				--border: #4a4a4a;
+				--grid: #333333;
+				--error: #ff8a80;
+				--link: #84b9f3;
+				--air: #338ced;
+				--oxygen: #e76624;
+			}
+		}
+		body {
+			font-family: system-ui, sans-serif;
+			line-height: 1.5;
+			margin: 0;
+			background: var(--surface);
+			color: var(--text);
+		}
+		main {
+			max-width: 44rem;
+			margin: 0 auto;
+			padding: 1rem 1rem 3rem;
+		}
+		h1 {
+			line-height: 1.2;
+		}
+		h2 {
+			margin-top: 2rem;
+		}
+		a {
+			color: var(--link);
+		}
+		input, select {
+			font: inherit;
+			padding: 0.3rem 0.4rem;
+			max-width: 100%;
+		}
+		input[type="text"] {
+			width: 8rem;
+		}
+		.field {
+			display: grid;
+			grid-template-columns: 9rem 1fr;
+			gap: 0.25rem 1rem;
+			padding: 0.75rem 0;
+			border-top: 1px solid var(--border);
+		}
+		.field:last-child {
+			border-bottom: 1px solid var(--border);
+		}
+		.field > label {
 			font-weight: bold;
-			font-size: 1.2em;
-			padding: 1em;
+			padding-top: 0.3rem;
+		}
+		.hint {
+			margin: 0.25rem 0 0;
+			color: var(--text-secondary);
+			font-size: 0.9em;
+		}
+		.hint:empty {
+			display: none;
 		}
 		.error {
-			color: maroon;
+			margin: 0.25rem 0 0;
+			color: var(--error);
 			font-weight: bold;
+		}
+		.error:empty {
+			display: none;
+		}
+		.headline {
+			font-size: 1.25em;
+			line-height: 1.4;
+		}
+		.milestones {
+			padding-left: 0;
+			list-style: none;
+		}
+		.milestones li {
+			display: grid;
+			grid-template-columns: 7.5rem 1fr;
+			gap: 1rem;
+			padding: 0.5rem 0;
+			border-top: 1px solid var(--border);
+		}
+		.milestones li:last-child {
+			border-bottom: 1px solid var(--border);
+		}
+		.chart {
+			position: relative;
+			margin: 1.5rem 0;
+		}
+		.chart svg {
+			display: block;
+			touch-action: pan-y;
+		}
+		.chart text {
+			fill: var(--text-secondary);
+			font-size: 12px;
+		}
+		.chart .series-label {
+			fill: var(--text);
+		}
+		.chart .grid {
+			stroke: var(--grid);
+			stroke-width: 1;
+		}
+		.chart .line {
+			fill: none;
+			stroke-width: 2;
+			stroke-linejoin: round;
+			stroke-linecap: round;
+		}
+		.chart .air {
+			stroke: var(--air);
+		}
+		.chart .oxygen {
+			stroke: var(--oxygen);
+		}
+		.chart .dot {
+			stroke: var(--surface);
+			stroke-width: 2;
+		}
+		.chart .dot.air {
+			fill: var(--air);
+		}
+		.chart .dot.oxygen {
+			fill: var(--oxygen);
+		}
+		.chart .crosshair {
+			stroke: var(--text-secondary);
+			stroke-width: 1;
+		}
+		.chart-tip {
+			position: absolute;
+			top: 0;
+			padding: 0.4rem 0.6rem;
+			background: var(--surface);
+			border: 1px solid var(--border);
+			border-radius: 4px;
+			font-size: 0.85em;
+			white-space: nowrap;
+			pointer-events: none;
+		}
+		.legend {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.25rem 1.25rem;
+			margin: 0.5rem 0 0;
+			padding: 0;
+			list-style: none;
+			color: var(--text-secondary);
+			font-size: 0.9em;
+		}
+		.swatch {
+			display: inline-block;
+			width: 0.75rem;
+			height: 0.75rem;
+			border-radius: 2px;
+			margin-right: 0.4rem;
+		}
+		.swatch.air {
+			background: var(--air);
+		}
+		.swatch.oxygen {
+			background: var(--oxygen);
+		}
+		.table-wrap {
+			overflow-x: auto;
+		}
+		table {
+			border-collapse: collapse;
+			width: 100%;
+			margin-top: 1rem;
+		}
+		th, td {
+			border: 1px solid var(--border);
+			padding: 0.5rem 0.6rem;
+			text-align: left;
+			vertical-align: top;
+		}
+		td p {
+			margin: 0 0 0.5rem;
+		}
+		details {
+			margin-top: 1.5rem;
+		}
+		summary {
+			cursor: pointer;
+			font-weight: bold;
+		}
+		summary.heading {
+			font-size: 1.5em;
+		}
+		footer {
+			margin-top: 3rem;
+			color: var(--text-secondary);
+			font-size: 0.9em;
+		}
+		@media (max-width: 34rem) {
+			.field {
+				grid-template-columns: 1fr;
+			}
+			.field > label {
+				padding-top: 0;
+			}
+			.milestones li {
+				grid-template-columns: 1fr;
+				gap: 0;
+			}
+			th, td {
+				padding: 0.4rem;
+			}
 		}
 		</style>
 	</head>
 	<body>
+		<main>
 		<h1>Depressurization Calculator</h1>
 		<p>If there was a hole in a space ship, how fast would atmosphere escape? This calculator gives a general idea. This is just based on things I found on the internet. Do not rely on this for an actual space ship emergency.</p>
 
-		<p>Enter the variables below, then tap the "run simulation" button.</p>
-
-		<form>
-			<table border="1" cellpadding="10">
-				<tr>
-					<td>volume of pressurized compartment
-					<td>
-						<input id="volume" value="30"/> cubic meters
-					</td>
-				</tr>
-				<tr>
-					<td>area of hole
-					<td>
-						<input id="area_centimeters" value="1"/> square centimeters
-					</td>
-				</tr>
-				<tr>
-					<td>starting pressue
-					<td>
-						<input id="pressure" value="1"/> Earth atmospheres
-					</td>
-				</tr>
-				<tr>
-					<td>oxygen content of atmosphere
-					<td>
-						<input id="oxygen" value=".21"/> for an Earth-like atmosphere of 21% oxygen, enter .21
-					</td>
-				</tr>
-			</table>
+		<form id="calculator">
+			<div class="field">
+				<label for="volume">Compartment volume</label>
+				<div>
+					<input type="text" inputmode="decimal" id="volume" value="30"> cubic meters
+					<p class="hint">The volume of the pressurized compartment.</p>
+					<p class="error" id="volume_error"></p>
+				</div>
+			</div>
+			<div class="field">
+				<label for="hole">Size of hole</label>
+				<div>
+					<input type="text" inputmode="decimal" id="hole" value="1">
+					<select id="hole_unit" aria-label="Hole size unit">
+						<option value="sqcm" selected>square centimeters</option>
+						<option value="mm">millimeters across (round hole)</option>
+						<option value="cm">centimeters across (round hole)</option>
+					</select>
+					<p class="hint" id="hole_note"></p>
+					<p class="error" id="hole_error"></p>
+				</div>
+			</div>
+			<div class="field">
+				<label for="pressure">Starting pressure</label>
+				<div>
+					<input type="text" inputmode="decimal" id="pressure" value="1"> Earth atmospheres
+					<p class="error" id="pressure_error"></p>
+				</div>
+			</div>
+			<div class="field">
+				<label for="oxygen">Oxygen content</label>
+				<div>
+					<input type="text" inputmode="decimal" id="oxygen" value="21"> % of the atmosphere
+					<p class="hint">An Earth-like atmosphere is 21% oxygen.</p>
+					<p class="error" id="oxygen_error"></p>
+				</div>
+			</div>
 		</form>
 
-		<button id="simulate">run simulation</button>
 		<div id="error" class="error"></div>
-		<div id="output"></div>
+		<div id="output" aria-live="polite"></div>
 
+		<h2>How It Works</h2>
+		<p>The calculator works out how much atmosphere is forced out of the hole each moment, then repeats that until the compartment is nearly empty. As pressure drops, atmosphere escapes more slowly.</p>
 		<p>This calculator is based on information available at <a href="https://www.spaceacademy.net.au/flight/emg/spcdp.htm">SpaceAcademy.net.au</a>.</p>
 
-		<p>There are all sorts of factors this calculator does not deal with. Some of them are:</p>
-		<ul>
-			<li>This calculator focuses on how long atmosphere stays breathable, but there are other dangers. People who experience a too-rapid drop in pressure can get "the bends"; nitrogen bubbles forming in the blood, particularly at joints. This can be life threatening.</li>
-			<li>Rate of depressurization would be affected by temperature. This calculator assumes the temperature remains around a human-comfortable 20 degrees celsius (just under 70 degrees farenheit.)</li>
-			<li>This assumes the breach in the pressurized compartment appears without side effect. In a real accident, there may be other hazards like debris, a shock wave in the compartment's atmosphere, etc.</li>
-			<li>The force exerted on an object at the hole by wind is only true if the object perfectly fitted the hole, and was exactly plugging the hole.</li>
-			<li>This assumes the hole is in a very thin surface. If the hole was actually a long tube then friction would slow depressurization. It would slow even more if the hole isn't straight, such ias if the leak was along the threads of a loose screw.</li>
-		<ul>
+		<details>
+			<summary class="heading">Caveats</summary>
+			<p>There are all sorts of factors this calculator does not deal with. Some of them are:</p>
+			<ul>
+				<li>This calculator focuses on how long atmosphere stays breathable, but there are other dangers. People who experience a too-rapid drop in pressure can get "the bends"; nitrogen bubbles forming in the blood, particularly at joints. This can be life threatening.</li>
+				<li>Rate of depressurization would be affected by temperature. This calculator assumes the temperature remains around a human-comfortable 20 degrees celsius (just under 70 degrees farenheit.)</li>
+				<li>This assumes the breach in the pressurized compartment appears without side effect. In a real accident, there may be other hazards like debris, a shock wave in the compartment's atmosphere, etc.</li>
+				<li>The force exerted on an object at the hole by wind is only true if the object perfectly fitted the hole, and was exactly plugging the hole.</li>
+				<li>This assumes the hole is in a very thin surface. If the hole was actually a long tube then friction would slow depressurization. It would slow even more if the hole isn't straight, such ias if the leak was along the threads of a loose screw.</li>
+			</ul>
+		</details>
 
+		<footer>
+			<a href="https://github.com/deltaWhiskey/depressurization">Source on GitHub</a>
+		</footer>
+		</main>
 
 		<script type="text/javascript">
+
+		// Each input, with the name it gets in a shareable link.
+		const LINK_PARAMETERS = {
+			volume: 'v',
+			hole: 'h',
+			hole_unit: 'hu',
+			pressure: 'p',
+			oxygen: 'o'
+		};
+
+		// Units a hole size can be entered in. Each converts what was typed to square centimeters.
+		const HOLE_UNITS = {
+			sqcm: {
+				toArea: function( size ) { return size; }
+			},
+			mm: {
+				one: 'millimeter',
+				many: 'millimeters',
+				toArea: function( size ) { return Math.PI * Math.pow( size / 20, 2 ); }
+			},
+			cm: {
+				one: 'centimeter',
+				many: 'centimeters',
+				toArea: function( size ) { return Math.PI * Math.pow( size / 2, 2 ); }
+			}
+		};
+
+		// What the chart needs to answer the pointer. Set each time the chart is drawn.
+		let chart = null;
 
 		class noteClass {
 			triggers = [
@@ -119,6 +389,22 @@
 				}
 				return true;
 			}
+
+			// Returns a list of the same warnings, for recording the moment each one is reached.
+			getMilestones() {
+				let milestones = [];
+				for (let i = 0; i < this.triggers.length; i++) {
+					milestones.push( {
+						type: this.triggers[i][this.TYPE],
+						max: this.triggers[i][this.MAX],
+						message: this.triggers[i][this.MESSAGE],
+						reached: false, // becomes true when pressure drops to this warning
+						seconds: 0,     // when it was reached
+						value: 0        // the pressure at that moment, in kPa
+					} );
+				}
+				return milestones;
+			}
 		}
 
 		function simulate() {
@@ -131,10 +417,13 @@
 			let max_steps = 10000000; // give up after this many steps, so the page can never freeze
 			let buffer = ''; // buffer of HTML that has not yet been sent to div
 			let notes = new noteClass();
+			let milestones = notes.getMilestones(); // the moment each warning is reached
+			let samples = []; // one point per table row, for the chart
+			let rows = 0; // number of table rows
 
 			// physics variables
 			let volume;                  // volume of pressurized compartment, in meters
-			let area_centimeters;        // area of pressurized compartment, in meters
+			let area_centimeters;        // area of hole, in square centimeters
 			let atmospheres;             // starting pressure in compartment, in Earth sea level atmospheres
 			let molecular_weight = .029; // molecular weight of gas (kg/mole)  - air=0.029
 			let temperature = 293;       // temp in kelvin (=20 Celcius)
@@ -146,33 +435,22 @@
 			let mass;                    // mass of remaining atmosphere (Kg)
 			let density;                 // density of remaining atmosphere (Kg / M^3)
 			let mass_loss;               // amount of atmosphere forced out of hole in a second
-			let oxygen;                  // percent of atmosphere that is oxygen
+			let oxygen;                  // fraction of atmosphere that is oxygen. Earth-like is .21
 
 			// read user input
-			volume = parseFloat(document.getElementById('volume').value);
-			area_centimeters = parseFloat(document.getElementById('area_centimeters').value);
-			atmospheres = parseFloat(document.getElementById('pressure').value);
-			oxygen = parseFloat(document.getElementById('oxygen').value);
+			let input = gatherInput();
+			volume = input.volume;
+			area_centimeters = input.area_centimeters;
+			atmospheres = input.pressure;
+			oxygen = input.oxygen / 100;
 
 			// prep user display
-			out.innerHTML = '';
 			error.innerHTML = '';
-
-			// check user input
-			if (! (volume > 0)) {
-				error.innerHTML += "<p>Please enter a volume greater than zero</p>";
-			}
-			// With no hole, atmosphere never escapes, and the simulation would never end.
-			if (! (area_centimeters > 0)) {
-				error.innerHTML += "<p>Please enter a hole area greater than zero</p>";
-			}
-			if (isNaN(atmospheres)) {
-				error.innerHTML += "<p>Please enter a numeric starting pressure</p>";
-			}
-			if (isNaN(oxygen)) {
-				error.innerHTML += "<p>Please enter a numeric oxygen content</p>";
-			}
-			if (error.innerHTML != "") {
+			showErrors( input.errors );
+			describeHole( input );
+			if ( Object.keys( input.errors ).length > 0 ) {
+				out.innerHTML = '';
+				chart = null;
 				return;
 			}
 
@@ -181,15 +459,7 @@
 			starting_pressure = pressure;
 			area = area_centimeters / 10000;
 
-			// generate boiler plate text at top of output
-			buffer = "<h1>Depressurization Time</h1>"
-				+ "<ul><li>compartment volume: " + volume + " cubic meters</li>"
-				+ "<li>hole area: " + area_centimeters + " square centimeters</li>"
-				+ "<li>pressure: " + atmospheres + " Earth atmospheres</li>"
-				+ "<li>oxygen content: " + (oxygen * 100) + "%</li>"
-				+ "</ul>";
-
-			buffer += "<table border=1 cellpadding=10><tr>"
+			buffer = "<table><tr>"
 				+ "<th>Time (seconds / minute)</th>"
 				+ "<th>Mass remaining (kg)</th>"
 				+ "<th>Atmosphere density (kg/m^3)</th>"
@@ -222,11 +492,22 @@
 			let steps_per_row = interval / step;
 
 			do {
+				let pressure_kpa = (pressure.toFixed(2) / 1000);
+				let pressure_oxygen_kpa = pressure_kpa * oxygen;
+
+				// record the moment each warning is reached
+				for ( const milestone of milestones ) {
+					let value = ( 'oxygen' == milestone.type ) ? pressure_oxygen_kpa : pressure_kpa;
+					if ( ! milestone.reached && milestone.max >= value ) {
+						milestone.reached = true;
+						milestone.seconds = seconds;
+						milestone.value = value;
+					}
+				}
+
 				// output current situation
 				if ( 0 == steps % steps_per_row ) {
 					// maybe add a note
-					let pressure_kpa = (pressure.toFixed(2) / 1000);
-					let pressure_oxygen_kpa = pressure_kpa * oxygen;
 					let note = notes.getNotes(pressure_kpa, pressure_oxygen_kpa);
 					let wind_force_at_hole = pressure_kpa * 0.0101971805689;
 
@@ -239,6 +520,9 @@
 						+ "<td>" + wind_force_at_hole.toFixed(2) + " kg/cm^2<br/>" + (wind_force_at_hole * area_centimeters).toFixed(2) + " kg total</td>"
 						+ "<td>" + note + "</td>"
 						+ "</tr>";
+
+					rows++;
+					samples.push( { seconds: seconds, pressure: pressure_kpa, oxygen: pressure_oxygen_kpa } );
 				}
 
 				// calculate what changes in next step
@@ -252,13 +536,379 @@
 
 			if ( ! notes.allNotesShown() ) {
 				error.innerHTML = "<p>The simulation did not finish. The hole may be too small for this compartment.</p>";
+				out.innerHTML = '';
+				chart = null;
 				return;
 			}
 
-			out.innerHTML += buffer + '</table>';
-		}
-		document.getElementById('simulate').addEventListener('click', simulate);
+			// Keep the full table open if the visitor already opened it
+			const full_table = document.getElementById('full_table');
+			const full_table_open = full_table !== null && full_table.open;
 
+			out.innerHTML = '<h2>Depressurization Time</h2>'
+				+ describeHeadline( milestones )
+				+ describeChart( samples, milestones, out.clientWidth )
+				+ describeMilestones( milestones )
+				+ '<details id="full_table">'
+				+ '<summary>Full table (' + rows + ' rows)</summary>'
+				+ '<div class="table-wrap">' + buffer + '</table></div>'
+				+ '</details>';
+			document.getElementById('full_table').open = full_table_open;
+		}
+
+		// Returns the answer, in one or two sentences.
+		function describeHeadline( milestones ) {
+			// These pick out two of the oxygen warnings in noteClass.
+			const hard_to_work = milestones.find( milestone => 'oxygen' == milestone.type && 16 == milestone.max );
+			const unconscious = milestones.find( milestone => 'oxygen' == milestone.type && 6.3 == milestone.max );
+
+			if ( 0 == unconscious.seconds ) {
+				return '<p class="headline">This atmosphere starts with too little oxygen for people to stay conscious.</p>';
+			}
+
+			let output = '<p class="headline">People in the compartment lose consciousness after about <b>'
+				+ prettyTime( unconscious.seconds ) + '</b>.';
+			if ( hard_to_work.seconds > 0 && hard_to_work.seconds < unconscious.seconds ) {
+				output += ' Vigorous activity becomes difficult after about <b>' + prettyTime( hard_to_work.seconds ) + '</b>.';
+			}
+
+			return output + '</p>';
+		}
+
+		// Returns the warnings as a list, in the order they are reached.
+		function describeMilestones( milestones ) {
+			const in_order = milestones.slice().sort( ( a, b ) => a.seconds - b.seconds );
+
+			let output = '<ul class="milestones">';
+			for ( const milestone of in_order ) {
+				output += '<li>'
+					+ '<b>' + ( 0 == milestone.seconds ? 'From the start' : prettyTime( milestone.seconds ) ) + '</b>'
+					+ '<span>' + milestone.message + '</span>'
+					+ '</li>';
+			}
+
+			return output + '</ul>';
+		}
+
+		/**
+		 * Returns a picture of the leak: one line for the pressure of the whole
+		 * atmosphere, and one for the pressure of its oxygen. A dot marks the
+		 * moment each warning is reached.
+		 *
+		 * @param array samples one point per table row
+		 * @param array milestones the moment each warning is reached
+		 * @param number width how wide to draw, in pixels
+		 * @return string
+		 */
+		function describeChart( samples, milestones, width ) {
+			chart = null;
+			if ( samples.length < 2 ) {
+				// The atmosphere starts below every warning. There is no change to draw.
+				return '';
+			}
+
+			width = width > 0 ? width : 640;
+			const height = 240;
+			const left = 44, right = width - 12, top = 24, bottom = height - 28;
+			const last = samples[ samples.length - 1 ];
+
+			// Pick round numbers for the pressure axis, and leave a little room above the starting pressure
+			const tick = roundStep( samples[0].pressure / 4 );
+			const pressure_max = samples[0].pressure * 1.05;
+
+			const x = function( seconds ) { return left + ( right - left ) * seconds / last.seconds; };
+			const y = function( kpa ) { return bottom - ( bottom - top ) * kpa / pressure_max; };
+
+			let output = '<div class="chart">'
+				+ '<svg width="' + width + '" height="' + height + '" role="img" aria-label="Chart of pressure falling over '
+				+ prettyTime( last.seconds ) + ': the atmosphere from ' + prettyDecimal( samples[0].pressure ) + ' to '
+				+ prettyDecimal( last.pressure ) + ' kPa, and its oxygen from ' + prettyDecimal( samples[0].oxygen ) + ' to '
+				+ prettyDecimal( last.oxygen ) + ' kPa.">';
+
+			// Pressure axis
+			output += '<text x="' + left + '" y="12" text-anchor="end">kPa</text>';
+			for ( let kpa = 0; kpa <= pressure_max; kpa += tick ) {
+				output += '<line class="grid" x1="' + left + '" x2="' + right + '" y1="' + y( kpa ) + '" y2="' + y( kpa ) + '"/>'
+					+ '<text x="' + ( left - 6 ) + '" y="' + ( y( kpa ) + 4 ) + '" text-anchor="end">' + prettyDecimal( kpa ) + '</text>';
+			}
+
+			// Time axis
+			output += '<text x="' + left + '" y="' + ( height - 8 ) + '" text-anchor="start">0</text>'
+				+ '<text x="' + ( ( left + right ) / 2 ) + '" y="' + ( height - 8 ) + '" text-anchor="middle">' + prettyTime( last.seconds / 2 ) + '</text>'
+				+ '<text x="' + right + '" y="' + ( height - 8 ) + '" text-anchor="end">' + prettyTime( last.seconds ) + '</text>';
+
+			// The two lines
+			for ( const series of [ 'pressure', 'oxygen' ] ) {
+				const points = samples.map( sample => x( sample.seconds ).toFixed(1) + ',' + y( sample[series] ).toFixed(1) );
+				output += '<polyline class="line ' + ( 'pressure' == series ? 'air' : 'oxygen' ) + '" points="' + points.join(' ') + '"/>';
+			}
+
+			// Name each line beside it, when the lines are far enough apart to fit the names
+			const near_start = samples[ Math.max( 1, Math.floor( samples.length * 0.15 ) ) ];
+			if ( y( near_start.oxygen ) - y( near_start.pressure ) > 24 ) {
+				output += '<text class="series-label" x="' + ( x( near_start.seconds ) + 8 ) + '" y="' + ( y( near_start.pressure ) - 6 ) + '">atmosphere</text>'
+					+ '<text class="series-label" x="' + ( x( near_start.seconds ) + 8 ) + '" y="' + ( y( near_start.oxygen ) - 8 ) + '">oxygen</text>';
+			}
+
+			// A dot at the moment each warning is reached
+			for ( const milestone of milestones ) {
+				output += '<circle class="dot ' + ( 'oxygen' == milestone.type ? 'oxygen' : 'air' ) + '" r="4" cx="'
+					+ x( milestone.seconds ).toFixed(1) + '" cy="' + y( milestone.value ).toFixed(1) + '"/>';
+			}
+
+			// Shown while pointing at the chart
+			output += '<line class="crosshair" id="crosshair" y1="' + top + '" y2="' + bottom + '" visibility="hidden"/>'
+				+ '</svg>'
+				+ '<div class="chart-tip" id="chart_tip" hidden></div>'
+				+ '<ul class="legend">'
+				+ '<li><span class="swatch air"></span>pressure of the atmosphere</li>'
+				+ '<li><span class="swatch oxygen"></span>pressure of its oxygen</li>'
+				+ '</ul>'
+				+ '</div>';
+
+			chart = { samples: samples, milestones: milestones, left: left, right: right, width: width, x: x };
+
+			return output;
+		}
+
+		// Pointing at the chart shows the pressures at that moment.
+		function pointAtChart( event ) {
+			const svg = event.target.closest ? event.target.closest('.chart svg') : null;
+			if ( null === chart || null === svg ) {
+				return;
+			}
+
+			const crosshair = document.getElementById('crosshair');
+			const tip = document.getElementById('chart_tip');
+			const samples = chart.samples;
+			const last = samples[ samples.length - 1 ];
+
+			// Find the table row nearest the pointer. Rows are evenly spaced in time.
+			const pointer_x = event.clientX - svg.getBoundingClientRect().left;
+			const share = Math.min( 1, Math.max( 0, ( pointer_x - chart.left ) / ( chart.right - chart.left ) ) );
+			const sample = samples[ Math.round( share * ( samples.length - 1 ) ) ];
+
+			// List any warnings reached by this moment but not by the row before
+			const spacing = last.seconds / ( samples.length - 1 );
+			let warnings = '';
+			for ( const milestone of chart.milestones ) {
+				if ( milestone.seconds <= sample.seconds && milestone.seconds > sample.seconds - spacing ) {
+					warnings += '<br>' + ( 'oxygen' == milestone.type ? 'oxygen' : 'atmosphere' ) + ' reaches ' + milestone.max + ' kPa';
+				}
+			}
+
+			const sample_x = chart.x( sample.seconds );
+			crosshair.setAttribute( 'x1', sample_x );
+			crosshair.setAttribute( 'x2', sample_x );
+			crosshair.setAttribute( 'visibility', 'visible' );
+
+			tip.innerHTML = '<b>' + ( 0 == sample.seconds ? 'Start' : prettyTime( sample.seconds ) ) + '</b>'
+				+ '<br><span class="swatch air"></span>atmosphere: ' + sample.pressure.toFixed(1) + ' kPa'
+				+ '<br><span class="swatch oxygen"></span>oxygen: ' + sample.oxygen.toFixed(1) + ' kPa'
+				+ warnings;
+			tip.hidden = false;
+
+			// Keep the tip inside the chart
+			const tip_left = ( sample_x + 12 + tip.offsetWidth > chart.width ) ? sample_x - 12 - tip.offsetWidth : sample_x + 12;
+			tip.style.left = Math.max( 0, tip_left ) + 'px';
+		}
+
+		// The pointer left the chart.
+		function leaveChart( event ) {
+			const crosshair = document.getElementById('crosshair');
+			if ( null !== crosshair && ! ( event.relatedTarget && event.relatedTarget.closest && event.relatedTarget.closest('.chart svg') ) ) {
+				crosshair.setAttribute( 'visibility', 'hidden' );
+				document.getElementById('chart_tip').hidden = true;
+			}
+		}
+
+		// Given a number, returns the next round number at or above it: 1, 2 or 5 times a power of ten.
+		// For example, 25.3 gives 50, and 0.3 gives 0.5.
+		function roundStep( number ) {
+			const power = Math.pow( 10, Math.floor( Math.log10( number ) ) );
+			for ( const multiple of [ 1, 2, 5 ] ) {
+				if ( multiple * power >= number ) {
+					return multiple * power;
+				}
+			}
+
+			return 10 * power;
+		}
+
+		// Given a number of seconds, output a pretty string, rounded to two digits.
+		// For example, if seconds=90, output will be 1.5 minutes.
+		// If seconds=891, output will be 15 minutes.
+		function prettyTime( seconds ) {
+			// Figure out how many seconds in each time increment
+			const time = [
+				[ 'century', 'centuries', 60 * 60 * 24 * 365 * 100 ],
+				[ 'year', 'years', 60 * 60 * 24 * 365 ],
+				[ 'day', 'days', 60 * 60 * 24 ],
+				[ 'hour', 'hours', 60 * 60 ],
+				[ 'minute', 'minutes', 60 ]
+			];
+
+			for ( const [ one, many, seconds_in_unit ] of time ) {
+				if ( seconds >= seconds_in_unit ) {
+					return prettyAmount( roundToTwoDigits( seconds / seconds_in_unit ), one, many );
+				}
+			}
+
+			return prettyAmount( roundToTwoDigits( seconds ), 'second', 'seconds' );
+		}
+
+		// Given a number, returns it rounded to two significant digits, with commas.
+		// For example: 14.85 gives 15, 3.48 gives 3.5, and 1234 gives 1,200.
+		function roundToTwoDigits( number ) {
+			return Number( number.toPrecision( 2 ) ).toLocaleString();
+		}
+
+		// Given a number already made pretty, and the two forms of its unit, returns them together.
+		// For example: "1 minute", "2.5 minutes".
+		function prettyAmount( pretty, one, many ) {
+			return pretty + ' ' + ( '1' === String( pretty ) ? one : many );
+		}
+
+		// Given a number, returns it rounded for display.
+		// Numbers of 1 or more get two decimal places, and commas.
+		// Numbers under 1 get three significant digits.
+		// For example:
+		//     input 4 = 4
+		//     input 4123.456 = 4,123.46
+		//     input 0.5 = 0.5
+		//     input 0.010712 = 0.0107
+		function prettyDecimal(input) {
+			if ( Math.abs( input ) >= 1 ) {
+				// Add commas
+				return ( Math.round( input * 100 ) / 100 ).toLocaleString();
+			}
+
+			return Number( input.toPrecision( 3 ) );
+		}
+
+		// Given what was typed into a field, returns it as a number.
+		// Returns NaN if it is not a number.
+		function parseNumber( text ) {
+			// Commas are allowed as thousands separators, like "1,000"
+			const cleaned = text.replace( /,/g, '' ).trim();
+			if ( '' === cleaned ) {
+				return NaN;
+			}
+
+			return Number( cleaned );
+		}
+
+		// Gather input, return parsed input.
+		function gatherInput() {
+			const input = {
+				'volume' : 0,
+				'hole' : 0,
+				'pressure' : 0,
+				'oxygen' : 0
+			};
+
+			// Read numeric input
+			for ( const key in input ) {
+				input[key] = parseNumber( document.getElementById(key).value );
+			}
+
+			// Read non-numeric input
+			input.hole_unit = document.getElementById('hole_unit').value;
+
+			// Derive values
+			input.area_centimeters = HOLE_UNITS[input.hole_unit].toArea( input.hole );
+
+			// Bounds checking. Each error is shown beside the field it is about.
+			input.errors = {};
+			if (! (input.volume > 0)) {
+				input.errors.volume = 'Please enter a volume greater than zero';
+			}
+			// With no hole, atmosphere never escapes, and the simulation would never end.
+			if (! (input.hole > 0)) {
+				input.errors.hole = 'Please enter a hole size greater than zero';
+			}
+			if (! (input.pressure > 0)) {
+				input.errors.pressure = 'Please enter a starting pressure greater than zero';
+			}
+			if (! (input.oxygen >= 0 && input.oxygen <= 100)) {
+				input.errors.oxygen = 'Please enter an oxygen content from 0 to 100';
+			}
+
+			return input;
+		}
+
+		// Show each error beside its field, and clear the errors that are fixed.
+		function showErrors( errors ) {
+			for ( const key of [ 'volume', 'hole', 'pressure', 'oxygen' ] ) {
+				document.getElementById( key + '_error' ).textContent = errors[key] || '';
+			}
+		}
+
+		// When the hole is entered by its width, say what area that is.
+		function describeHole( input ) {
+			let note = '';
+			if ( 'sqcm' != input.hole_unit && input.hole > 0 ) {
+				note = 'A round hole ' + prettyAmount( prettyDecimal( input.hole ), HOLE_UNITS[input.hole_unit].one, HOLE_UNITS[input.hole_unit].many )
+					+ ' across has an area of ' + prettyDecimal( input.area_centimeters ) + ' square centimeters.';
+			}
+			document.getElementById('hole_note').textContent = note;
+		}
+
+		// Fill in the inputs from the page's link, if the link has any.
+		function readLink() {
+			const parameters = new URLSearchParams( window.location.search );
+
+			for ( const key in LINK_PARAMETERS ) {
+				const value = parameters.get( LINK_PARAMETERS[key] );
+				if ( null === value ) {
+					continue;
+				}
+
+				if ( 'hole_unit' != key || value in HOLE_UNITS ) {
+					document.getElementById( key ).value = value;
+				}
+			}
+		}
+
+		// Put the inputs in the page's link, so that the link can be shared.
+		function writeLink() {
+			const parameters = new URLSearchParams();
+
+			for ( const key in LINK_PARAMETERS ) {
+				parameters.set( LINK_PARAMETERS[key], document.getElementById( key ).value );
+			}
+
+			try {
+				window.history.replaceState( null, '', '?' + parameters.toString() );
+			} catch ( error ) {
+				// Some browsers refuse this for a page opened from a file. The calculator still works.
+			}
+		}
+
+		// Something was typed or picked. Show the new result.
+		function inputChanged() {
+			simulate();
+			writeLink();
+		}
+
+		document.getElementById('calculator').addEventListener('input', inputChanged);
+		document.getElementById('calculator').addEventListener('change', inputChanged);
+		document.getElementById('calculator').addEventListener('submit', function( event ) {
+			event.preventDefault();
+		});
+		document.getElementById('output').addEventListener('pointermove', pointAtChart);
+		document.getElementById('output').addEventListener('pointerdown', pointAtChart);
+		document.getElementById('output').addEventListener('pointerout', leaveChart);
+
+		// The chart is drawn to fit the page, so draw it again when the page changes width.
+		window.addEventListener('resize', function() {
+			if ( null !== chart && chart.width != document.getElementById('output').clientWidth ) {
+				simulate();
+			}
+		});
+
+		readLink();
+		simulate();
 		</script>
 	</body>
 </html>
